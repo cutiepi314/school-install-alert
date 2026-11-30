@@ -1,10 +1,63 @@
 # School Install Alert - Windows 10 / 11
 
-Speaks on each student PC when a likely installer starts. Optionally sends a small
-alert file over your school LAN so your teacher PC can display and speak it too.
-No online service, email account or internet connection is needed.
+Speaks on each student PC when a likely installer starts, and optionally sends
+alerts to a **Discord channel** (via webhook) or over your school LAN to a
+**teacher PC** (via an SMB shared folder).
 
-## Automatic background startup (new)
+## Quick Setup with Discord Alerts (Recommended)
+
+Use this option when student PCs and your teacher PC/phone are on different
+networks (or when Windows file sharing is blocked).
+
+### 1. Create a private Discord webhook (one-time)
+
+1. In Discord, click **+** on the left sidebar -> **Create My Own** -> name a private server (e.g. `School Alerts`).
+2. Right-click a text channel -> **Edit Channel** -> **Integrations** -> **Webhooks** -> **New Webhook**.
+3. Click **Copy Webhook URL**.
+4. Make sure notifications are enabled for that channel on your phone/PC.
+
+*(The webhook URL is write-only: it cannot read your messages or expose your Discord username. If a student ever finds it, delete the webhook in Discord and create a new one.)*
+
+### 2. Set up on each student PC
+
+1. **Sign in as the student account** — log into the exact Windows account students actually use (do not install from a different admin account, because autostart is registered per Windows user).
+2. **Download / copy all files** to a permanent folder, such as `C:\SchoolInstallAlert`. Keep all files together and do not move or delete this folder later.
+3. **Add your webhook URL:**
+   - Open `webhook.example.txt` in Notepad (you can rename it to `webhook.txt` or edit `webhook.example.txt` directly on the student PC).
+   - Paste your URL after `DISCORD_WEBHOOK=`:
+     ```ini
+     DISCORD_WEBHOOK=https://discord.com/api/webhooks/...
+     ```
+   - *(Optional)* To keep student PCs silent (Discord alerts only), uncomment `# NO_SPEECH=true` by removing `# `.
+   - Save and close Notepad. (`webhook.txt` is ignored by Git so your URL is never pushed to GitHub.)
+4. **Test the setup:** double-click **Test-Voice.cmd**.
+   - The window should display `Discord webhook: configured (...)` and your Discord channel should receive a test alert showing that PC's name within a few seconds.
+5. **Enable automatic background startup:** double-click **Enable-Autostart.cmd**.
+   - Wait for the green confirmation message (`Automatic background startup enabled for the CURRENT Windows account.`), then press any key to close the window.
+   - The monitor is now running invisibly in the background and will start automatically every time that student account logs in (including after reboots).
+6. **Repeat** step 5 if students use more than one Windows account on the same PC.
+
+### What to run (Quick Reference)
+
+| File / Command | What it does |
+| --- | --- |
+| **Test-Voice.cmd** | Sends a simulated test alert (voice + Discord) to verify everything works. |
+| **Enable-Autostart.cmd** | Registers Task Scheduler autostart for the current Windows account and starts monitoring immediately in the background. Also restarts the monitor after config/script edits. |
+| **Disable-Autostart.cmd** | Stops the background monitor and removes its autostart task for the current Windows account. |
+| `InstallAlert.ps1 -TestAlert` | Same test via PowerShell (supports `-DiscordWebhook "..."` and `-NoSpeech`). |
+
+### Customize what the alerts say
+
+Open **InstallAlert.ps1** and edit `$SpeechMessages` and `$DiscordMessages` near the top of the file. You can use these placeholders:
+
+- `{computer}` — student PC name
+- `{kind}` — alert type (`Possible`, `InstallerActivity`, `Installed`, `Test`)
+- `{detail}` — detected process or installer description
+- `{time}` — local time (`HH:mm:ss`)
+
+If you use accented/non-English characters, save `InstallAlert.ps1` as **UTF-8 with BOM** (required by Windows PowerShell 5.1). After editing `InstallAlert.ps1` or `webhook.txt`, double-click **Enable-Autostart.cmd** again to restart the background monitor with the new settings.
+
+## Automatic background startup (details & LAN Teacher mode)
 
 1. Extract all files together to a permanent folder, such as `C:\SchoolInstallAlert`.
 2. Sign in using the Windows account that students actually use.
@@ -209,10 +262,12 @@ name. Use it visibly on school-managed PCs with school IT approval.
 
 ## Logs, startup and stopping
 
-Local daily JSONL logs, pending Outbox alerts, and teacher receipts are stored in
-`%LOCALAPPDATA%\SchoolInstallAlert` for the account running the script. Shared
-JSON alerts remain in the teacher folder for review. Archive old shared alerts
-and then corresponding receipts periodically; none are automatically deleted.
+Local daily JSONL logs, pending `Outbox` / `DiscordOutbox` alerts, and teacher
+receipts are stored in `%LOCALAPPDATA%\SchoolInstallAlert` for the account
+running the script. If internet or LAN drops temporarily, alerts stay queued and
+retry automatically every 5 seconds while running. Shared JSON alerts remain in
+the teacher folder for review. Archive old shared alerts and then corresponding
+receipts periodically; none are automatically deleted.
 
 The provided Enable-Autostart setup creates a task for the current account.
 For a customized deployment, have IT create a Task Scheduler task pointing
@@ -229,9 +284,10 @@ background task use Disable-Autostart.cmd. There is no Windows service installed
 Automatic startup is added only by explicitly running Enable-Autostart.
 Student users who can stop the process can stop monitoring.
 
-Useful options: `-NoSpeech` keeps file/console alerts; `-DataFolder "C:\SomeFolder"`
-changes local storage; `-RunSeconds 30` stops after 30 seconds for diagnostics.
-The script is for Windows PowerShell 5.1, not PowerShell 7.
+Useful options: `-DiscordWebhook "https://discord.com/api/webhooks/..."` overrides
+`webhook.txt`; `-NoSpeech` keeps file/console/Discord alerts without voice;
+`-DataFolder "C:\SomeFolder"` changes local storage; `-RunSeconds 30` stops after
+30 seconds for diagnostics. The script is for Windows PowerShell 5.1, not PowerShell 7.
 
 References:
 - https://learn.microsoft.com/en-us/windows/win32/msi/event-logging

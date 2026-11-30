@@ -1,0 +1,7 @@
+# Paste your Discord webhook URL after the = sign below.
+# Rename this file to webhook.txt (or edit it directly on a student PC after downloading).
+# webhook.txt is ignored by git so your secret URL is not pushed to GitHub.
+DISCORD_WEBHOOK=
+
+# Optional: uncomment and set to true to keep student PCs silent (Discord alerts only).
+# NO_SPEECH=true

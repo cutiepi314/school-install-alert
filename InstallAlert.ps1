@@ -16,9 +16,9 @@ param(
 )
 
 # --- Easy Configuration ---
-# Paste your Discord webhook URL between the quotes below so Enable-Autostart.cmd
-# and Test-Voice.cmd send alerts automatically without extra parameters.
-$DefaultDiscordWebhook = 'https://discord.com/api/webhooks/1575080596252794960/PkLza9GK_Xt0zmTumPcFTCPL84lULMEzeok1OwNSEsXarfeI67MWD7KlWpFfAkbFLe-p'
+# Put your Discord webhook URL in webhook.txt (see webhook.example.txt)
+# so this script stays clean when downloaded from GitHub.
+$DefaultDiscordWebhook = ''
 # Set to $true if you want student PCs to stay silent and only send alerts to Discord.
 $DefaultNoSpeech = $false
 
@@ -45,14 +45,55 @@ $ErrorActionPreference = 'Stop'
 if ($PSVersionTable.PSEdition -ne 'Desktop') {
     throw 'Use Windows PowerShell 5.1 (powershell.exe), not PowerShell 7.'
 }
+
+function Read-WebhookConfig([string]$Folder) {
+    $result = @{
+        DiscordWebhook = ''
+        NoSpeech       = $null
+        SourceFile     = ''
+    }
+    foreach ($fileName in @('webhook.txt', 'webhook.example.txt')) {
+        $path = Join-Path $Folder $fileName
+        if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { continue }
+        $lines = @(Get-Content -LiteralPath $path -Encoding UTF8)
+        $foundWebhook = ''
+        $foundNoSpeech = $null
+        foreach ($rawLine in $lines) {
+            $line = ([string]$rawLine).Trim()
+            if (-not $line -or $line.StartsWith('#')) { continue }
+            if ($line -match '^DISCORD_WEBHOOK\s*=\s*(.*)$') {
+                $val = $Matches[1].Trim().Trim('"').Trim("'")
+                if ($val) { $foundWebhook = $val }
+            } elseif ($line -match '^NO_SPEECH\s*=\s*(.*)$') {
+                $val = $Matches[1].Trim().Trim('"').Trim("'").ToLowerInvariant()
+                if ($val -in @('true', '1', 'yes')) { $foundNoSpeech = $true }
+                elseif ($val -in @('false', '0', 'no')) { $foundNoSpeech = $false }
+            } elseif (-not $foundWebhook -and $line -match '^https://((canary|ptb)\.)?discord(app)?\.com/api/webhooks/') {
+                $foundWebhook = $line
+            }
+        }
+        if ($foundWebhook -or $null -ne $foundNoSpeech) {
+            $result.DiscordWebhook = $foundWebhook
+            $result.NoSpeech = $foundNoSpeech
+            $result.SourceFile = $fileName
+            break
+        }
+    }
+    return $result
+}
+
+$fileConfig = Read-WebhookConfig $PSScriptRoot
+if (-not $DiscordWebhook -and $fileConfig.DiscordWebhook) {
+    $DiscordWebhook = $fileConfig.DiscordWebhook
+}
 if (-not $DiscordWebhook -and $DefaultDiscordWebhook) {
     $DiscordWebhook = $DefaultDiscordWebhook
 }
 $DiscordWebhook = $DiscordWebhook.Trim()
 if ($DiscordWebhook -and $DiscordWebhook -notmatch '^https://((canary|ptb)\.)?discord(app)?\.com/api/webhooks/\d+/[A-Za-z0-9._-]+$') {
-    throw 'Invalid -DiscordWebhook URL. Expected https://discord.com/api/webhooks/...'
+    throw 'Invalid Discord webhook URL. Expected https://discord.com/api/webhooks/...'
 }
-$speechDisabled = $NoSpeech.IsPresent -or $DefaultNoSpeech
+$speechDisabled = $NoSpeech.IsPresent -or ($fileConfig.NoSpeech -eq $true) -or ($null -eq $fileConfig.NoSpeech -and $DefaultNoSpeech)
 if ($Mode -eq 'Teacher' -and -not $AlertFolder) {
     throw 'Teacher mode requires -AlertFolder, for example C:\InstallAlerts.'
 }
@@ -241,7 +282,13 @@ try {
     Write-Host "School Install Alert | $Mode mode | Ctrl+C to stop" -ForegroundColor Cyan
     Write-Host "Local logs: $DataFolder"
     if ($AlertFolder) { Write-Host "Teacher alert folder: $AlertFolder" }
-    if ($DiscordWebhook) { Write-Host 'Discord webhook: configured' }
+    if ($DiscordWebhook) {
+        if ($fileConfig.SourceFile -and $DiscordWebhook -eq $fileConfig.DiscordWebhook) {
+            Write-Host ("Discord webhook: configured ({0})" -f $fileConfig.SourceFile)
+        } else {
+            Write-Host 'Discord webhook: configured'
+        }
+    }
 
     if ($TestAlert) {
         if ($Mode -ne 'Student') { throw 'Use -TestAlert with Student mode.' }

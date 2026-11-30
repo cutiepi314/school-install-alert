@@ -2,5 +2,7 @@
 *.jsonl
 *.zip
 Outbox/
+DiscordOutbox/
 Processed/
 BrowserPolicyBackup.json
+webhook.txt
